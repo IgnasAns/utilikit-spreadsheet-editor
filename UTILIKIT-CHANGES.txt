@@ -1,0 +1,19 @@
+UtiliKit Spreadsheet Editor: changes made to GridCraft
+======================================================
+
+UtiliKit Spreadsheet Editor is based on GridCraft (https://github.com/storytold/gridcraft), an open-source project by the
+ArtCraft team and contributors, used under the MIT and Apache-2.0 licences (LICENSE-MIT,
+LICENSE-APACHE, NOTICE, ATTRIBUTION.md). This is a modified version. It is not affiliated with or
+endorsed by the ArtCraft team.
+
+Base: GridCraft v0.20.0. Changes in this version (notice of modification, Apache-2.0 section 4b):
+
+- Product name shown to users is "UtiliKit Spreadsheet Editor": the browser page title, title bar, About dialog,
+  and status and error messages. Saved workbooks carry this name as the application. New comments
+  default to the author "Guest". Crate names, internal identifiers and file formats are unchanged.
+- The ArtCraft name, marks and links were removed from the interface: the Discord buttons and the
+  getartcraft.com links are gone, About links to https://utilikit.eu/spreadsheet-editor/ and to the
+  upstream repository. The update check button was removed.
+- The web page icon is the UtiliKit mark (assets/utilikit/, our own artwork, not covered by the
+  GridCraft licence).
+- The web site ships this file with the licences and notices, without upstream's README.
