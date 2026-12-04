@@ -103,3 +103,6 @@ jobs:
           name: site-zip
           path: dist/out/gridcraft-web-fixed.zip
           if-no-files-found: error
+
+      - name: Test the print layout changes
+        run: cargo test -p gridcraft-engine --lib long_text_in_the_last_column

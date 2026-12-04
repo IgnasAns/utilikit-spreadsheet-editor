@@ -51,11 +51,12 @@ pub(crate) fn needed(text: &str) -> bool {
     text.chars().any(|ch| matches!(ch as u32, 0x0600..=0x06ff | 0x0750..=0x077f | 0x0870..=0x089f | 0x08a0..=0x08ff | 0xfb50..=0xfdff | 0xfe70..=0xfefc | 0x10e60..=0x10e7f | 0x1ee00..=0x1eeff))
 }
 
-/// UtiliKit build: Cyrillic, Greek and the other letters below the CJK blocks that the standard
-/// fonts cannot encode, left to right only. In the CJK font they would be set full-width.
+/// UtiliKit build: Cyrillic, Greek, Hebrew and the other letters below the CJK blocks that the
+/// standard fonts cannot encode. In the CJK font they would be set full-width. Arabic and the
+/// scripts after it keep their own faces.
 fn candidate(ch: char) -> bool {
     let u = ch as u32;
-    u < 0x2e80 && !(0x0590..0x0900).contains(&u) && crate::needs_cid(ch)
+    u < 0x2e80 && !(0x0600..0x0900).contains(&u) && crate::needs_cid(ch)
 }
 
 fn european(font: Font, ch: char) -> bool {

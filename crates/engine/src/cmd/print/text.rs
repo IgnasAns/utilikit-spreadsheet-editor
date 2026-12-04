@@ -177,6 +177,54 @@ fn text_align(align: HAlign, value: &Value, direction: TextDirection, right_to_l
     }
 }
 
+/// UtiliKit build: the last column that text in `area` runs into when it is longer than its
+/// cell. A sheet printed without a print area takes those columns too, as Excel does, so the
+/// text in its last column is not cut off.
+pub(super) fn overflow_end(wb: &super::Workbook, sh: &Sheet, area: RangeRef) -> u32 {
+    let end = area.end.col;
+    if area.height() > 100_000 || end + 1 >= MAX_COLS || sh.show_formulas {
+        return end;
+    }
+    // Only the last cell with a value in each row can run past the edge.
+    let mut last: Vec<CellRef> = Vec::new();
+    for (c, cell) in sh.cells.iter_range(area) {
+        if cell.value.is_empty() {
+            continue;
+        }
+        match last.last_mut() {
+            Some(l) if l.row == c.row => *l = c,
+            _ => last.push(c),
+        }
+    }
+    let edge = sh.col_left(end + 1);
+    let mut out = end;
+    for c in last {
+        let v = sh.value(c);
+        if !matches!(v, Value::Text(_)) || sh.merge_at(c).is_some() {
+            continue;
+        }
+        let st = wb.styles.get(sh.style_id(c));
+        if st.align.wrap || st.align.shrink || st.align.rotation != 0 || !matches!(st.align.h, HAlign::General | HAlign::Left | HAlign::Center) {
+            continue;
+        }
+        let text = crate::display::value_text_as(wb, &v, st.num_fmt.as_str()).replace(['\n', '\r'], " ");
+        let direction = text_direction(st.align.reading_order.unwrap_or_default()).resolve(&text);
+        let size = st.font.size.clamp(1.0, 409.0);
+        let width = gridcraft_pdf::text_width_with_direction(font_for(st), size, &text, direction) / super::PX_TO_PT;
+        let width = (width + 2.0 * PAD_PX + st.align.indent as f32 * 9.0) as f64;
+        let left = sh.col_left(c.col);
+        let reach = match text_align(st.align.h, &v, direction, sh.right_to_left) {
+            HAlign::Left => left + width,
+            HAlign::Center => left + (sh.col_width(c.col) as f64 + width) / 2.0,
+            _ => continue,
+        };
+        if reach > edge {
+            out = out.max(sh.col_at(reach.min(edge + 20_000.0) - 0.5).min(MAX_COLS - 1));
+        }
+    }
+    out
+}
+
 /// Is a cell free for text to overflow into?
 fn empty_for_overflow(sh: &Sheet, c: CellRef, merges: &[RangeRef]) -> bool {
     sh.value_ref(c).is_none_or(|v| v.is_empty()) && !merges.iter().any(|m| m.contains(c))

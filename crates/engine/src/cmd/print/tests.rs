@@ -1454,3 +1454,28 @@ fn imported_xlsx_b5_envelope_uses_iso_b5_print_dimensions() {
     assert_eq!(pages, 1);
     assert!(contains(&pdf, "/MediaBox [0 0 498.9 708.66]"));
 }
+
+/// UtiliKit build: long text in the last used column is printed whole, on the columns it runs
+/// into, unless a print area is set or the text wraps.
+#[test]
+fn long_text_in_the_last_column_is_printed_whole() {
+    let mut wb = gridcraft_model::Workbook::new();
+    let sh = std::sync::Arc::make_mut(&mut wb.sheets[0]);
+    sh.set_value(CellRef::new(0, 0), Value::Number(1.0));
+    sh.set_value(CellRef::new(1, 1), Value::Text("A note that is much longer than its column".into()));
+    let area = |wb: &gridcraft_model::Workbook| super::layout::layouts(wb, &super::layout::PrintOptions::default())[0].area;
+    let end = area(&wb).end.col;
+    assert!((3..=6).contains(&end), "printed to column {end}");
+    // Text that stops in its own column adds nothing.
+    let sh = std::sync::Arc::make_mut(&mut wb.sheets[0]);
+    sh.set_value(CellRef::new(1, 1), Value::Text("Short".into()));
+    assert_eq!(area(&wb).end.col, 1);
+    // A number never runs over (it shows as ####), and a print area is kept as set.
+    let sh = std::sync::Arc::make_mut(&mut wb.sheets[0]);
+    sh.set_value(CellRef::new(1, 1), Value::Number(1234567890123.0));
+    assert_eq!(area(&wb).end.col, 1);
+    let sh = std::sync::Arc::make_mut(&mut wb.sheets[0]);
+    sh.set_value(CellRef::new(1, 1), Value::Text("A note that is much longer than its column".into()));
+    sh.print.print_area = Some(RangeRef::new(CellRef::new(0, 0), CellRef::new(1, 1)));
+    assert_eq!(area(&wb).end.col, 1);
+}

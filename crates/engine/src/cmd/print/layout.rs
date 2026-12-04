@@ -211,7 +211,12 @@ pub fn layout_sheet(wb: &Workbook, si: usize, opts: &PrintOptions, range_overrid
     }
     let area = match range_override {
         Some(r) => trim_full(sh, r),
-        None => print_range(sh).unwrap_or(RangeRef::cell(CellRef::new(0, 0))),
+        // UtiliKit build: with no print area, the columns long text runs into are printed too.
+        None => match print_range(sh) {
+            Some(r) if sh.print.print_area.is_none() => RangeRef::new(r.start, CellRef::new(r.end.row, super::text::overflow_end(wb, sh, r))),
+            Some(r) => r,
+            None => RangeRef::cell(CellRef::new(0, 0)),
+        },
     };
     // A print area from a file or JSON can name coordinates past the grid; pagination walks every
     // line of the area (zero-height rows never fill a band), so it is held to the grid first.
