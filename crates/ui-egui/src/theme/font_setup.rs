@@ -275,8 +275,20 @@ pub fn craft_fonts_cover(text: &str) -> bool {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(super) fn try_load(_paths: &[(&str, u32)]) -> Option<FontData> {
-    None
+pub(super) fn try_load(paths: &[(&str, u32)]) -> Option<FontData> {
+    // UtiliKit build: the faces a browser has no system copy of, picked by the file name the
+    // candidate list asks for (Carlito measures like Calibri, Liberation Serif like Times New Roman).
+    const WEB_FONTS: &[(&str, &[u8])] = &[
+        ("/Carlito-Regular.ttf", include_bytes!("../../web-fonts/Carlito-Regular.ttf")),
+        ("/Carlito-Bold.ttf", include_bytes!("../../web-fonts/Carlito-Bold.ttf")),
+        ("/Carlito-Italic.ttf", include_bytes!("../../web-fonts/Carlito-Italic.ttf")),
+        ("/Carlito-BoldItalic.ttf", include_bytes!("../../web-fonts/Carlito-BoldItalic.ttf")),
+        ("/LiberationSerif-Regular.ttf", include_bytes!("../../web-fonts/LiberationSerif-Regular.ttf")),
+    ];
+    paths
+        .iter()
+        .find_map(|(path, _)| WEB_FONTS.iter().find(|(name, _)| path.ends_with(name)))
+        .map(|(_, bytes)| FontData::from_static(bytes))
 }
 
 fn home_fonts(file: &str) -> String {

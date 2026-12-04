@@ -16,4 +16,7 @@ Base: GridCraft v0.20.0. Changes in this version (notice of modification, Apache
   upstream repository. The update check button was removed.
 - The web page icon is the UtiliKit mark (assets/utilikit/, our own artwork, not covered by the
   GridCraft licence).
+- Fonts: the web build embeds Carlito (measures like Calibri) for cells, with its bold and italic,
+  and Liberation Serif (measures like Times New Roman), both from the Ubuntu archive, licences in
+  OFL-carlito.txt and OFL-liberation-serif.txt.
 - The web site ships this file with the licences and notices, without upstream's README.

@@ -41,6 +41,21 @@ jobs:
 
       # Upstream's web release does not embed craft-fonts, so there is no craft-fonts step here.
 
+      - name: Add fonts that measure like Calibri and Times New Roman
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-crosextra-carlito fonts-liberation
+          mkdir -p crates/ui-egui/web-fonts
+          for f in Carlito-Regular Carlito-Bold Carlito-Italic Carlito-BoldItalic LiberationSerif-Regular; do
+            src=$(find /usr/share/fonts -name "$f.ttf" | head -1)
+            test -f "$src"
+            cp -L "$src" "crates/ui-egui/web-fonts/$f.ttf"
+          done
+          cp -L /usr/share/doc/fonts-crosextra-carlito/copyright OFL-carlito.txt
+          cp -L /usr/share/doc/fonts-liberation/copyright OFL-liberation-serif.txt
+          dpkg -l | grep -E 'fonts-(crosextra|liberation)'; ls -l crates/ui-egui/web-fonts
+
       - name: Build and zip
         run: |
           export GRIDCRAFT_BUILD_SHA="$GITHUB_SHA"
@@ -56,7 +71,7 @@ jobs:
           mkdir -p site-out dist/out
           # UtiliKit build: ship the licences, notices and our change list; drop upstream's
           # README and hosting notes (ArtCraft branding, not needed on the site).
-          cp UTILIKIT-CHANGES.txt ATTRIBUTION.md "$site/"
+          cp UTILIKIT-CHANGES.txt ATTRIBUTION.md OFL-carlito.txt OFL-liberation-serif.txt "$site/"
           rm -f "$site/README.md" "$site/HOSTING.md"
           for f in LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md UTILIKIT-CHANGES.txt; do test -f "$site/$f"; done
           cp -R "$site/." site-out/
