@@ -9,6 +9,7 @@ fn arabic_fonts() -> Result<(), String> {
     use std::path::PathBuf;
     println!("cargo::rerun-if-env-changed=CRAFT_FONTS_DIR");
     println!("cargo::rerun-if-env-changed=CRAFT_FONTS_REQUIRED");
+    println!("cargo::rerun-if-env-changed=UTILIKIT_PDF_FONTS");
     let required = std::env::var_os("CRAFT_FONTS_REQUIRED").is_some();
     let entries = match std::env::var_os("CRAFT_FONTS_DIR").map(PathBuf::from) {
         Some(dir) => arabic_font_entries(&dir),
@@ -23,8 +24,25 @@ fn arabic_fonts() -> Result<(), String> {
             String::new()
         }
     };
+    // UtiliKit build: faces for Arabic, Cyrillic, Greek and other letters, from a folder.
+    let (mut entries, mut european) = (entries, String::new());
+    if let Some(dir) = std::env::var_os("UTILIKIT_PDF_FONTS").map(PathBuf::from) {
+        let dir = dir.canonicalize().map_err(|e| format!("UTILIKIT_PDF_FONTS: {e}"))?;
+        for style in ["Regular", "Bold", "Italic", "BoldItalic"] {
+            let path = dir.join(format!("LiberationSans-{style}.ttf"));
+            read_font_input(&path, 64 << 20)?;
+            let _ = writeln!(european, "    ({style:?}, include_bytes!({path:?})),");
+            let path = dir.join(format!("NotoSansArabic-{style}.ttf"));
+            if path.exists() {
+                let _ = writeln!(entries, "    ({:?}, include_bytes!({path:?})),", format!("utilikit:Noto Sans Arabic:{style}"));
+            }
+        }
+    }
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("arabic_fonts.rs");
-    std::fs::write(&out, format!("pub(crate) static ARABIC_FONTS: &[(&str, &[u8])] = &[\n{entries}];\n"))
+    let source = format!(
+        "pub(crate) static ARABIC_FONTS: &[(&str, &[u8])] = &[\n{entries}];\npub(crate) static EUROPEAN_FONTS: &[(&str, &[u8])] = &[\n{european}];\n"
+    );
+    std::fs::write(&out, source)
         .map_err(|e| format!("writing {}: {e}", out.display()))
 }
 

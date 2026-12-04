@@ -30,8 +30,12 @@ pub(crate) enum Shaping {
 }
 
 pub(crate) fn shaping(font: Font, text: &str) -> Shaping {
-    if font == Font::Symbol || !needed(text) {
+    if font == Font::Symbol {
         return Shaping::Plain;
+    }
+    if !needed(text) {
+        let european = text.chars().any(candidate) && text.chars().any(|ch| european(font, ch));
+        return if european { Shaping::Shaped } else { Shaping::Plain };
     }
     match face(bold(font)) {
         Ok(None) => Shaping::NoFont,
@@ -45,6 +49,37 @@ pub(crate) fn shaped(font: Font, text: &str) -> bool {
 
 pub(crate) fn needed(text: &str) -> bool {
     text.chars().any(|ch| matches!(ch as u32, 0x0600..=0x06ff | 0x0750..=0x077f | 0x0870..=0x089f | 0x08a0..=0x08ff | 0xfb50..=0xfdff | 0xfe70..=0xfefc | 0x10e60..=0x10e7f | 0x1ee00..=0x1eeff))
+}
+
+/// UtiliKit build: Cyrillic, Greek and the other letters below the CJK blocks that the standard
+/// fonts cannot encode, left to right only. In the CJK font they would be set full-width.
+fn candidate(ch: char) -> bool {
+    let u = ch as u32;
+    u < 0x2e80 && !(0x0590..0x0900).contains(&u) && crate::needs_cid(ch)
+}
+
+fn european(font: Font, ch: char) -> bool {
+    candidate(ch) && european_face(font).is_some_and(|face| face.font().is_ok_and(|raw| raw.charmap().map(ch).is_some()))
+}
+
+/// The bundled face for [`european`] letters, in the weight and slope of `font`.
+fn european_face(font: Font) -> Option<&'static Face> {
+    static FACES: OnceLock<Vec<Option<Face>>> = OnceLock::new();
+    let faces = FACES.get_or_init(|| {
+        ["Regular", "Bold", "Italic", "BoldItalic"]
+            .iter()
+            .map(|style| {
+                let (_, bytes) = EUROPEAN_FONTS.iter().find(|(name, _)| name == style)?;
+                Face::build(Cow::Borrowed(*bytes), false).ok()
+            })
+            .collect()
+    });
+    faces.get(usize::from(bold(font)) + 2 * usize::from(italic(font)))?.as_ref()
+}
+
+/// The face `text` is shaped with: Arabic text keeps the Arabic one.
+fn face_for(font: Font, arabic: bool) -> Result<&'static Face, Error> {
+    if arabic { loaded_face(font) } else { european_face(font).ok_or_else(|| Error("PDF export needs its Cyrillic and Greek font".into())) }
 }
 
 fn bold(font: Font) -> bool {
@@ -79,6 +114,11 @@ impl Face {
         if !"العربية١٢٣".chars().all(|ch| font.charmap().map(ch).is_some()) {
             return Err(Error("The PDF font lacks Arabic glyphs".into()));
         }
+        Self::build(bytes, bold)
+    }
+
+    fn build(bytes: Cow<'static, [u8]>, bold: bool) -> Result<Self, Error> {
+        let font = FontRef::from_index(&bytes, 0).map_err(|e| Error(format!("Invalid PDF font: {e}")))?;
         let data = ShaperData::new(&font);
         let instance = ShaperInstance::from_variations(&font, [("wght", if bold { 700.0 } else { 400.0 })]);
         Ok(Self { bytes, data, instance, synthetic_bold: false })
@@ -229,7 +269,8 @@ pub(crate) fn layout(font: Font, text: &str, direction: TextDirection) -> Result
         return Err(Error("Arabic PDF text exceeds the 128 KiB per-line limit".into()));
     }
     let direction = if direction == TextDirection::Context { direction.resolve(text) } else { direction };
-    let face = loaded_face(font)?;
+    let arabic = needed(text);
+    let face = face_for(font, arabic)?;
     let raw = face.font()?;
     let shaper = face.data.shaper(&raw).instance(Some(&face.instance)).build();
     let units = shaper.units_per_em();
@@ -250,7 +291,8 @@ pub(crate) fn layout(font: Font, text: &str, direction: TextDirection) -> Result
             let mut start = 0;
             let mut embedded = None;
             for (i, ch) in run_text.char_indices() {
-                let supported = embeddable(raw.charmap().map(ch).is_some(), ch);
+                let mapped = raw.charmap().map(ch).is_some();
+                let supported = if arabic { embeddable(mapped, ch) } else { mapped && candidate(ch) };
                 if embedded.is_some_and(|v| v != supported) {
                     spans.push((start..i, embedded.unwrap_or(false)));
                     start = i;
@@ -322,7 +364,7 @@ pub(crate) fn layout(font: Font, text: &str, direction: TextDirection) -> Result
 
 pub(crate) fn vertical_extents(font: Font, text: &str, direction: TextDirection) -> Result<(f32, f32), Error> {
     let layout = layout(font, text, direction)?;
-    let face = loaded_face(font)?;
+    let face = face_for(font, needed(text))?;
     let raw = face.font()?;
     let metrics = raw.glyph_metrics(Size::new(1000.0), skrifa::instance::LocationRef::new(face.instance.coords()));
     let (mut ascent, mut descent) = (0.0_f32, 0.0_f32);
@@ -425,7 +467,7 @@ fn is_control(ch: char) -> bool {
 
 #[derive(Default)]
 pub(crate) struct Subset {
-    keys: BTreeMap<(u32, bool, bool, String), usize>,
+    keys: BTreeMap<(u32, bool, bool, bool, String), usize>,
     glyphs: Vec<Glyph>,
     bytes: usize,
     /// Some text on the page set a run in the CJK CID font, so the page must declare it.
@@ -452,21 +494,21 @@ fn glyph_procedure(glyph: &Glyph) -> String {
 }
 
 impl Subset {
-    fn insert(&mut self, font: Font, id: u32, source: String) -> Result<usize, Error> {
-        let key = (id, bold(font), italic(font), source.clone());
+    fn insert(&mut self, font: Font, arabic: bool, id: u32, source: String) -> Result<usize, Error> {
+        let key = (id, bold(font), italic(font), arabic, source.clone());
         if let Some(index) = self.keys.get(&key) {
             return Ok(*index);
         }
         if self.glyphs.len() >= MAX_SUBSET_GLYPHS {
             return Err(Error("PDF page has too many distinct Arabic glyphs".into()));
         }
-        let face = loaded_face(font)?;
+        let face = face_for(font, arabic)?;
         let raw = face.font()?;
         let location = skrifa::instance::LocationRef::new(face.instance.coords());
         let glyph = raw.outline_glyphs().get(id.into()).ok_or_else(|| Error("Missing Arabic PDF glyph outline".into()))?;
         let width =
             raw.glyph_metrics(Size::new(1000.0), location).advance_width(id.into()).ok_or_else(|| Error("Missing Arabic PDF glyph width".into()))?;
-        let mut pen = Pen { shear: if italic(font) { 0.212_556_56 } else { 0.0 }, ..Default::default() };
+        let mut pen = Pen { shear: if arabic && italic(font) { 0.212_556_56 } else { 0.0 }, ..Default::default() };
         glyph.draw(DrawSettings::unhinted(Size::new(1000.0), location), &mut pen).map_err(|e| Error(format!("Cannot draw Arabic PDF glyph: {e}")))?;
         if pen.full || self.bytes.saturating_add(pen.path.len()).saturating_add(source.len().saturating_mul(2)) > MAX_SUBSET_BYTES {
             return Err(Error("Arabic PDF outlines exceed the page size limit".into()));
@@ -483,11 +525,12 @@ impl Subset {
 
     pub(crate) fn text(&mut self, font: Font, text: &str, size: f32, direction: TextDirection) -> Result<String, Error> {
         let layout = layout(font, text, direction)?;
+        let arabic = needed(text);
         let mut out = format!("/Span << /ActualText {} >> BDC\nBT\n", unicode_string(text, true));
         for item in layout.items {
             match item {
                 Item::Glyph { id, x, y, source } => {
-                    let index = self.insert(font, id, source)?;
+                    let index = self.insert(font, arabic, id, source)?;
                     let _ = writeln!(
                         out,
                         "/A{} {} Tf 1 0 0 1 {} {} Tm <{:02X}> Tj",

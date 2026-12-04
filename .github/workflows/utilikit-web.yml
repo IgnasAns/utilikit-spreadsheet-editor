@@ -56,6 +56,21 @@ jobs:
           cp -L /usr/share/doc/fonts-liberation/copyright OFL-liberation-serif.txt
           dpkg -l | grep -E 'fonts-(crosextra|liberation)'; ls -l crates/ui-egui/web-fonts
 
+      - name: Add fonts for Cyrillic, Greek and Arabic in PDF exports
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq fonts-noto-core
+          mkdir -p pdf-fonts
+          for f in LiberationSans-Regular LiberationSans-Bold LiberationSans-Italic LiberationSans-BoldItalic NotoSansArabic-Regular NotoSansArabic-Bold; do
+            src=$(find /usr/share/fonts -name "$f.ttf" | head -1)
+            test -f "$src"
+            cp -L "$src" "pdf-fonts/$f.ttf"
+          done
+          cp -L /usr/share/doc/fonts-liberation/copyright OFL-liberation-sans.txt
+          cp -L /usr/share/doc/fonts-noto-core/copyright OFL-noto-sans-arabic.txt
+          echo "UTILIKIT_PDF_FONTS=$GITHUB_WORKSPACE/pdf-fonts" >> "$GITHUB_ENV"
+          ls -l pdf-fonts
+
       - name: Build and zip
         run: |
           export GRIDCRAFT_BUILD_SHA="$GITHUB_SHA"
@@ -71,7 +86,7 @@ jobs:
           mkdir -p site-out dist/out
           # UtiliKit build: ship the licences, notices and our change list; drop upstream's
           # README and hosting notes (ArtCraft branding, not needed on the site).
-          cp UTILIKIT-CHANGES.txt ATTRIBUTION.md OFL-carlito.txt OFL-liberation-serif.txt "$site/"
+          cp UTILIKIT-CHANGES.txt ATTRIBUTION.md OFL-carlito.txt OFL-liberation-serif.txt OFL-liberation-sans.txt OFL-noto-sans-arabic.txt "$site/"
           rm -f "$site/README.md" "$site/HOSTING.md"
           for f in LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md UTILIKIT-CHANGES.txt; do test -f "$site/$f"; done
           cp -R "$site/." site-out/

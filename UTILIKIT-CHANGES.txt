@@ -19,6 +19,8 @@ Base: GridCraft v0.20.0. Changes in this version (notice of modification, Apache
 - Fonts: the web build embeds Carlito (measures like Calibri) for cells, with its bold and italic,
   and Liberation Serif (measures like Times New Roman), both from the Ubuntu archive, licences in
   OFL-carlito.txt and OFL-liberation-serif.txt.
+- PDF exports draw Cyrillic, Greek and similar letters in Liberation Sans and join Arabic letters in
+  Noto Sans Arabic (crates/pdf), licences in OFL-liberation-sans.txt and OFL-noto-sans-arabic.txt.
 - A number up to about 15 % too wide for its column is drawn a little smaller instead of as ####,
   on screen and in PDF exports.
 - The web site ships this file with the licences and notices, without upstream's README.
