@@ -360,7 +360,7 @@ fn paint_cell(q: &QuadrantPaint<'_>, painted: &(CellRef, Rect, Look, Option<CfLo
     // Digits fit by the cell's own font and size, not the default 11pt (9pt marks in narrow columns).
     let char_w = p.layout_no_wrap("0".to_string(), font.clone(), Color32::PLACEHOLDER).size().x.max(1.0);
     let avail_w = rect.right() - text_left;
-    let (mut text, ncolor, numeric, fill_char) = display_text(wb, sh, c, &v, st, avail_w / z.max(0.1) * z, char_w);
+    let (mut text, ncolor, numeric, fill_char) = display_text(wb, sh, c, &v, st, avail_w / z.max(0.1) * z, char_w * 0.88);
     if sh.show_formulas && sh.cell(c).is_some_and(|cell| cell.formula.is_some()) {
         text = crate::formula_locale::display(&text, crate::i18n::current(p.ctx()).formula_locale(), wb, si);
     }
@@ -414,6 +414,15 @@ fn paint_cell(q: &QuadrantPaint<'_>, painted: &(CellRef, Rect, Look, Option<CfLo
     let small = (st.align.shrink && !rotated && st.align.h != HAlign::Fill && fill_char.is_none())
         .then(|| shrink_font(p, &first_line, &font, avail_w - 2.0 * pad - indent))
         .flatten();
+    // UtiliKit build: a number that only just misses its column is drawn a little smaller, not as
+    // ####. In a browser the workbook's own font is a stand-in that can be somewhat wider.
+    let number = numeric || matches!(v, Value::Number(_));
+    let small = small.or_else(|| {
+        (number && !rotated && st.align.h != HAlign::Fill && fill_char.is_none())
+            .then(|| shrink_font(p, &first_line, &font, avail_w - 2.0 * pad - indent))
+            .flatten()
+            .filter(|f| f.size >= font.size * 0.8)
+    });
     let shrunk = small.is_some();
     let font = small.unwrap_or(font);
     let layout = |text: String| {

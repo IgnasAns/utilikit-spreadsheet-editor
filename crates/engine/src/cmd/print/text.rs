@@ -287,6 +287,11 @@ pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) 
         size = (size * avail / tw).max(1.0);
         tw = gridcraft_pdf::text_width_with_direction(font, size, &text, direction);
     }
+    // UtiliKit build: as on screen, a number that only just misses its column is drawn a little smaller.
+    if is_num && !wrap && tw > avail + 0.01 && tw * 0.85 <= avail && !sh.show_formulas {
+        size = (size * avail / tw).max(1.0);
+        tw = gridcraft_pdf::text_width_with_direction(font, size, &text, direction);
+    }
     if is_num && !wrap && tw > avail + 0.01 && !sh.show_formulas {
         let hash = gridcraft_pdf::text_width(font, size, "#").max(0.1);
         text = "#".repeat(((avail / hash).floor().max(1.0) as usize).min(255));
